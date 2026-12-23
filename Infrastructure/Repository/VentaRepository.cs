@@ -1,9 +1,11 @@
 ﻿using Domain.Context;
+using Domain.Model;
 using Domain.Model.Dto.Venta;
 using Infrastructure.Repository.InterfacesRepository;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
+using Utilities.Shared;
 
 namespace Infrastructure.Repository
 {
@@ -34,6 +36,40 @@ namespace Infrastructure.Repository
             }
 
             return nuevoNumero;
+        }
+
+        public async Task<Paginacion<Venta>> ListarVentasPaginacionAsync(int pageNumber, int pageSize, string filtro, IReadOnlyCollection<int> idsCliente, DateOnly? desde, DateOnly? hasta)
+        {
+            var consulta = _context.Venta.AsNoTracking();
+
+            if (desde.HasValue)
+            {
+                var inicio = desde.Value.ToDateTime(TimeOnly.MinValue);
+                consulta = consulta.Where(x => x.FechaVenta >= inicio);
+            }
+
+            if (hasta.HasValue)
+            {
+                var finExclusivo = hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+                consulta = consulta.Where(x => x.FechaVenta < finExclusivo);
+            }
+
+            if (!string.IsNullOrWhiteSpace(filtro))
+            {
+                var ids = idsCliente.ToList();
+                consulta = consulta.Where(x => (x.NumeroDocumento != null && x.NumeroDocumento.Contains(filtro))
+                    || (x.IdCliente != null && ids.Contains(x.IdCliente.Value)));
+            }
+
+            var total = await consulta.CountAsync();
+            var items = await consulta
+                .OrderByDescending(x => x.FechaVenta)
+                .ThenByDescending(x => x.IdVenta)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return new Paginacion<Venta> { Items = items, TotalCount = total, PageNumber = pageNumber, PageSize = pageSize };
         }
 
         public async Task<VentaSpDto?> ObtenerVentaAsync(string numeroDocumento)
