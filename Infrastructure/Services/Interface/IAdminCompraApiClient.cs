@@ -8,5 +8,6 @@ namespace Infrastructure.Services.Interface
         Task<SucursalAdmin?> ObtenerSucursalAsync(int id);
         Task<TransportistaAdmin?> ObtenerTransportistaAsync(int id);
         Task<ProductoAdmin?> ObtenerProductoAsync(int id);
+        Task<List<ProveedorAdmin>> ListarProveedoresAsync();
     }
 }

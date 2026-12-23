@@ -122,7 +122,7 @@ namespace Domain.Context
                 entity.Property(e => e.SubTotal)
                       .HasPrecision(18, 2);
 
-                entity.Property(e => e.Descuento)
+                entity.Property(e => e.Porcentaje_Descuento)
                       .HasPrecision(18, 2);
             });
 

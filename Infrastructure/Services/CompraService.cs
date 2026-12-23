@@ -45,6 +45,75 @@ namespace Infrastructure.Services
             return new ApiResponse<string> { IsSuccess = true, Message = "Número de documento generado correctamente.", Data = numero };
         }
 
+        public async Task<ApiResponse<Paginacion<CompraHistorialRespuesta>>> ListarComprasPaginacionAsync(int pageNumber, int pageSize, string? filtro = "", DateOnly? desde = null, DateOnly? hasta = null)
+        {
+            if (desde.HasValue && hasta.HasValue && desde.Value > hasta.Value)
+                return new ApiResponse<Paginacion<CompraHistorialRespuesta>> { IsSuccess = false, Message = Mensajes.MESSAGE_RANGO_FECHAS_INVALIDO };
+
+            pageNumber = Math.Max(pageNumber, 1);
+            pageSize = Math.Clamp(pageSize, 1, HistorialHelper.TamanioMaximoPagina);
+            filtro = filtro?.Trim() ?? "";
+
+            // Order solo guarda el id del proveedor: para buscar por nombre o cédula se resuelven primero los ids en Admin
+            var idsProveedor = new List<int>();
+            if (filtro.Length > 0)
+            {
+                try
+                {
+                    var proveedores = await _adminClient.ListarProveedoresAsync();
+                    idsProveedor = proveedores
+                        .Where(p => p.Id_Proveedor > 0 && HistorialHelper.Coincide(filtro, p.Nombres, p.Apellidos, p.Cedula))
+                        .Select(p => p.Id_Proveedor)
+                        .ToList();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "No se pudo consultar los proveedores en Admin; el historial de compras solo se filtra por número de documento");
+                }
+            }
+
+            var pagina = await _compraRepository.ListarComprasPaginacionAsync(pageNumber, pageSize, filtro, idsProveedor, desde, hasta);
+
+            var sucursalesTask = HistorialHelper.ObtenerPorIdAsync(pagina.Items.Select(c => c.IdSucursal), _adminClient.ObtenerSucursalAsync, _logger, "sucursal");
+            var usuariosTask = HistorialHelper.ObtenerPorIdAsync(pagina.Items.Select(c => c.IdUsuario), _authClient.ObtenerUsuarioAsync, _logger, "usuario");
+            var proveedoresTask = HistorialHelper.ObtenerPorIdAsync(pagina.Items.Select(c => c.IdProveedor), _adminClient.ObtenerProveedorAsync, _logger, "proveedor");
+            var transportistasTask = HistorialHelper.ObtenerPorIdAsync(pagina.Items.Select(c => c.IdTransportista), _adminClient.ObtenerTransportistaAsync, _logger, "transportista");
+            await Task.WhenAll(sucursalesTask, usuariosTask, proveedoresTask, transportistasTask);
+
+            var sucursales = await sucursalesTask;
+            var usuarios = await usuariosTask;
+            var proveedoresPagina = await proveedoresTask;
+            var transportistas = await transportistasTask;
+
+            var items = pagina.Items.Select(c =>
+            {
+                var proveedor = HistorialHelper.Buscar(proveedoresPagina, c.IdProveedor);
+                var transportista = HistorialHelper.Buscar(transportistas, c.IdTransportista);
+                return new CompraHistorialRespuesta
+                {
+                    Id_Compra = c.IdCompra,
+                    Numero_Documento = c.NumeroDocumento,
+                    Tipo_Documento = c.TipoDocumento,
+                    Fecha_Compra = c.FechaCompra,
+                    Nombre_Proveedor = proveedor is null ? null : HistorialHelper.NombreCompleto(proveedor.Nombres, proveedor.Apellidos),
+                    Nombre_Transportista = transportista is null ? null : HistorialHelper.NombreCompleto(transportista.Nombres, transportista.Apellidos),
+                    Nombre_Sucursal = HistorialHelper.Buscar(sucursales, c.IdSucursal)?.Nombre_Sucursal,
+                    Nombre_Usuario = HistorialHelper.Buscar(usuarios, c.IdUsuario)?.Nombre_Completo,
+                    Monto_Total = c.MontoTotal ?? 0m
+                };
+            }).ToList();
+
+            var resultado = new Paginacion<CompraHistorialRespuesta> { Items = items, TotalCount = pagina.TotalCount, PageNumber = pageNumber, PageSize = pageSize };
+
+            // Un historial sin resultados no es un error: la pantalla muestra su estado vacío
+            return new ApiResponse<Paginacion<CompraHistorialRespuesta>>
+            {
+                IsSuccess = true,
+                Message = items.Count == 0 ? Mensajes.MESSAGE_QUERY_EMPTY : Mensajes.MESSAGE_QUERY,
+                Data = resultado
+            };
+        }
+
         public async Task<ApiResponse<CompraRespuesta>> ObtenerCompraAsync(string numeroDocumento)
         {
             var compraBase = await _compraRepository.ObtenerCompraAsync(numeroDocumento);

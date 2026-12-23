@@ -44,6 +44,72 @@ namespace Infrastructure.Services
             return new ApiResponse<string> { IsSuccess = true, Message = "Número de documento generado correctamente.", Data = numero };
         }
 
+        public async Task<ApiResponse<Paginacion<VentaHistorialRespuesta>>> ListarVentasPaginacionAsync(int pageNumber, int pageSize, string? filtro = "", DateOnly? desde = null, DateOnly? hasta = null)
+        {
+            if (desde.HasValue && hasta.HasValue && desde.Value > hasta.Value)
+                return new ApiResponse<Paginacion<VentaHistorialRespuesta>> { IsSuccess = false, Message = Mensajes.MESSAGE_RANGO_FECHAS_INVALIDO };
+
+            pageNumber = Math.Max(pageNumber, 1);
+            pageSize = Math.Clamp(pageSize, 1, HistorialHelper.TamanioMaximoPagina);
+            filtro = filtro?.Trim() ?? "";
+
+            // Order solo guarda el id del cliente: para buscar por nombre o cédula se resuelven primero los ids en Admin
+            var idsCliente = new List<int>();
+            if (filtro.Length > 0)
+            {
+                try
+                {
+                    var clientes = await _adminClient.ListarClientesAsync();
+                    idsCliente = clientes
+                        .Where(c => c.Id_Cliente > 0 && HistorialHelper.Coincide(filtro, c.Nombres, c.Apellidos, c.Cedula))
+                        .Select(c => c.Id_Cliente)
+                        .ToList();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "No se pudo consultar los clientes en Admin; el historial de ventas solo se filtra por número de documento");
+                }
+            }
+
+            var pagina = await _ventaRepository.ListarVentasPaginacionAsync(pageNumber, pageSize, filtro, idsCliente, desde, hasta);
+
+            var sucursalesTask = HistorialHelper.ObtenerPorIdAsync(pagina.Items.Select(v => v.IdSucursal), _adminClient.ObtenerSucursalAsync, _logger, "sucursal");
+            var usuariosTask = HistorialHelper.ObtenerPorIdAsync(pagina.Items.Select(v => v.IdUsuario), _authClient.ObtenerUsuarioAsync, _logger, "usuario");
+            var clientesTask = HistorialHelper.ObtenerPorIdAsync(pagina.Items.Select(v => v.IdCliente), _adminClient.ObtenerClienteAsync, _logger, "cliente");
+            await Task.WhenAll(sucursalesTask, usuariosTask, clientesTask);
+
+            var sucursales = await sucursalesTask;
+            var usuarios = await usuariosTask;
+            var clientesPagina = await clientesTask;
+
+            var items = pagina.Items.Select(v =>
+            {
+                var cliente = HistorialHelper.Buscar(clientesPagina, v.IdCliente);
+                return new VentaHistorialRespuesta
+                {
+                    Id_Venta = v.IdVenta,
+                    Numero_Documento = v.NumeroDocumento,
+                    Tipo_Documento = v.TipoDocumento,
+                    Fecha_Venta = v.FechaVenta,
+                    Nombre_Cliente = cliente is null ? null : HistorialHelper.NombreCompleto(cliente.Nombres, cliente.Apellidos),
+                    Cedula_Cliente = cliente?.Cedula,
+                    Nombre_Sucursal = HistorialHelper.Buscar(sucursales, v.IdSucursal)?.Nombre_Sucursal,
+                    Nombre_Usuario = HistorialHelper.Buscar(usuarios, v.IdUsuario)?.Nombre_Completo,
+                    Monto_Total = v.MontoTotal ?? 0m
+                };
+            }).ToList();
+
+            var resultado = new Paginacion<VentaHistorialRespuesta> { Items = items, TotalCount = pagina.TotalCount, PageNumber = pageNumber, PageSize = pageSize };
+
+            // Un historial sin resultados no es un error: la pantalla muestra su estado vacío
+            return new ApiResponse<Paginacion<VentaHistorialRespuesta>>
+            {
+                IsSuccess = true,
+                Message = items.Count == 0 ? Mensajes.MESSAGE_QUERY_EMPTY : Mensajes.MESSAGE_QUERY,
+                Data = resultado
+            };
+        }
+
         public async Task<ApiResponse<VentaRespuesta>> ObtenerVentaAsync(string numeroDocumento)
         {
             var ventaBase = await _ventaRepository.ObtenerVentaAsync(numeroDocumento);
@@ -110,7 +176,7 @@ namespace Infrastructure.Services
                 Precio_Venta = d.Precio_Venta,
                 Cantidad = d.Cantidad,
                 SubTotal = d.SubTotal,
-                Descuento = d.Descuento,
+                Porcentaje_Descuento = d.Descuento,
                 Productos = null
             }).ToList();
 

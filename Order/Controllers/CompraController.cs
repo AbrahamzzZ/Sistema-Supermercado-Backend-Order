@@ -1,5 +1,6 @@
 ﻿using Infrastructure.Repository.InterfacesServices;
 using Microsoft.AspNetCore.Mvc;
+using Utilities.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Domain.Model.Dto.Compra;
 
@@ -23,6 +24,14 @@ namespace Order.Controllers
         {
             var response = await _compraService.ObtenerNumeroDocumentoAsync();
             return Ok(response);
+        }
+
+        // GET: api/compra/paginacion?pageNumber=1&pageSize=10&filtro=&desde=yyyy-MM-dd&hasta=yyyy-MM-dd
+        [HttpGet("paginacion")]
+        public async Task<ActionResult<ApiResponse<Paginacion<CompraHistorialRespuesta>>>> GetComprasPaginacion(int pageNumber = 1, int pageSize = 10, string filtro = "", DateOnly? desde = null, DateOnly? hasta = null)
+        {
+            var response = await _compraService.ListarComprasPaginacionAsync(pageNumber, pageSize, filtro, desde, hasta);
+            return response.IsSuccess ? Ok(response) : BadRequest(response);
         }
 
         // GET: api/compra/{numeroDocumento}

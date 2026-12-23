@@ -24,6 +24,10 @@ namespace Infrastructure.Services
 
         public async Task<ProductoAdmin?> ObtenerProductoAsync(int id) => await GetAsync<ProductoAdmin>($"/admin/Producto/{id}");
 
+        public async Task<List<ClienteAdmin>> ListarClientesAsync() => await GetAsync<List<ClienteAdmin>>("/admin/Cliente") ?? new List<ClienteAdmin>();
+
+        public async Task<List<ProveedorAdmin>> ListarProveedoresAsync() => await GetAsync<List<ProveedorAdmin>>("/admin/Proveedor") ?? new List<ProveedorAdmin>();
+
         private async Task<T?> GetAsync<T>(string url)
         {
             var response = await _client.GetAsync(url);
