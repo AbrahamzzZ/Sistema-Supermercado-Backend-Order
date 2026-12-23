@@ -2,6 +2,7 @@
 using Infrastructure.Repository.InterfacesServices;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Utilities.Shared;
 
 namespace Order.Controllers
 {
@@ -23,6 +24,14 @@ namespace Order.Controllers
         {
             var response = await _ventaService.ObtenerNumeroDocumentoAsync();
             return Ok(response);
+        }
+
+        // GET: api/venta/paginacion?pageNumber=1&pageSize=10&filtro=&desde=yyyy-MM-dd&hasta=yyyy-MM-dd
+        [HttpGet("paginacion")]
+        public async Task<ActionResult<ApiResponse<Paginacion<VentaHistorialRespuesta>>>> GetVentasPaginacion(int pageNumber = 1, int pageSize = 10, string filtro = "", DateOnly? desde = null, DateOnly? hasta = null)
+        {
+            var response = await _ventaService.ListarVentasPaginacionAsync(pageNumber, pageSize, filtro, desde, hasta);
+            return response.IsSuccess ? Ok(response) : BadRequest(response);
         }
 
         // GET: api/venta/{numeroDocumento}
