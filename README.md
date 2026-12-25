@@ -39,7 +39,9 @@ Para usar tu propio SQL Server en vez del de Docker, define `ConnectionStrings:C
 | Ruta (vía Gateway `/order/...`) | Descripción |
 |---|---|
 | `GET /api/Compra/numero-documento` · `POST /api/Compra` | Número de documento y registro de compras |
+| `GET /api/Compra/paginacion?pageNumber=1&pageSize=10&filtro=&desde=&hasta=` | Historial paginado de compras |
 | `GET /api/Compra/{numeroDocumento}` · `/detalles/{id}` | Consulta de una compra |
 | `GET /api/Venta/numero-documento` · `POST /api/Venta` | Número de documento y registro de ventas |
+| `GET /api/Venta/paginacion?pageNumber=1&pageSize=10&filtro=&desde=&hasta=` | Historial paginado de ventas |
 | `GET /api/Venta/{numeroDocumento}` · `/detalles/{id}` | Consulta de una venta |
 | `GET /api/Estadistica/...` | Totales por ID para los reportes de Admin |
